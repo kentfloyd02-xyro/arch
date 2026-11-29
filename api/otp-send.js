@@ -23,8 +23,19 @@ export default async function handler(req, res) {
     })
   });
   if (!emailResponse.ok) {
-    const detail = await emailResponse.text();
-    return res.status(502).json({ message: 'Unable to send the verification email.', detail });
+    const rawDetail = await emailResponse.text();
+    let providerMessage = '';
+    try {
+      const detail = JSON.parse(rawDetail);
+      providerMessage = detail.message || detail.error || '';
+    } catch {
+      providerMessage = rawDetail;
+    }
+    return res.status(502).json({
+      message: providerMessage
+        ? `Resend could not send the verification email: ${providerMessage}`
+        : 'Resend could not send the verification email. Verify the sender domain and API key.'
+    });
   }
 
   setOtpCookie(res, value);

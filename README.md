@@ -36,4 +36,7 @@ Vercel environment. The Resend key and signing secret are server-side only.
 `RESEND_FROM_EMAIL` must use a Resend-verified sending domain. Login and new
 account flows use `/api/otp-send` and `/api/otp-verify`; the verification
 challenge is stored in a signed HTTP-only cookie and expires after 10 minutes.
+If `/api/otp-send` returns 502, the response now includes Resend's reason;
+the usual causes are an invalid API key or a sender address whose domain has
+not been verified in the Resend dashboard.
 

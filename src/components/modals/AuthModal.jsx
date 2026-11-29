@@ -435,6 +435,13 @@ export default function AuthModal() {
       }
     } catch (err) {
       setLoading(false);
+      if (err.status === 409) {
+        setEmail(cleanEmail);
+        setPassword('');
+        setMode('LOGIN');
+        setErrorMsg('An account already exists for this email. Please sign in instead.');
+        return;
+      }
       setErrorMsg(err.message || 'Registration failed.');
     }
   };
