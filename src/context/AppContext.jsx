@@ -526,7 +526,7 @@ export function AppProvider({ children }) {
   const triggerOtp = async (email, onSuccess) => {
     try {
       showToast(`Dispatching 6-digit OTP code to ${email}...`, 'info');
-      const res = await api.sendOtp(email);
+      const res = await api.sendOtp(email, 'CHECKOUT');
       const expiresAt = Date.now() + 5 * 60 * 1000;
 
       setOtpState({
@@ -538,7 +538,7 @@ export function AppProvider({ children }) {
         onSuccessCallback: onSuccess
       });
 
-      showToast(res.message || `Verification code sent to ${email} via Brevo SMTP`, 'success');
+      showToast(res.message || `Verification code sent to ${email}.`, 'success');
     } catch (err) {
       showToast(err.message || 'Failed to send OTP code. Please try again.', 'error');
     }
@@ -551,7 +551,7 @@ export function AppProvider({ children }) {
     }
 
     try {
-      await api.verifyOtp(otpState.email, enteredCode);
+      await api.verifyOtp(otpState.email, enteredCode, 'CHECKOUT');
       setOtpState(prev => ({ ...prev, isVerified: true, isOpen: false }));
       showToast('Email verified successfully.', 'success');
       if (otpState.onSuccessCallback) {
@@ -559,15 +559,6 @@ export function AppProvider({ children }) {
       }
       return true;
     } catch (err) {
-
-      if (otpState.generatedCode && enteredCode.trim() === otpState.generatedCode.trim()) {
-        setOtpState(prev => ({ ...prev, isVerified: true, isOpen: false }));
-        showToast('Email verified successfully.', 'success');
-        if (otpState.onSuccessCallback) {
-          otpState.onSuccessCallback();
-        }
-        return true;
-      }
       showToast(err.message || 'Invalid or expired OTP code.', 'error');
       return false;
     }

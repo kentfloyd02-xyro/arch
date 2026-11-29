@@ -1,16 +1,17 @@
 import { request } from './client';
 
 export const otpService = {
-  sendOtp: (email) =>
-    request('/auth/resend-otp', {
+  // These are the original gateway's documented generic OTP endpoints.
+  sendOtp: (email, purpose = 'CHECKOUT') =>
+    request('/auth/otp/send', {
       method: 'POST',
-      body: JSON.stringify({ email })
+      body: JSON.stringify({ email, purpose, module: 'shop' })
     }),
 
-  verifyOtp: (email, code) =>
-    request('/auth/verify-otp', {
+  verifyOtp: (email, code, purpose = 'CHECKOUT') =>
+    request('/auth/otp/verify', {
       method: 'POST',
-      body: JSON.stringify({ email, code })
+      body: JSON.stringify({ email, code, purpose, module: 'shop' })
     })
 };
 
