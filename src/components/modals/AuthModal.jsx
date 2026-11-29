@@ -414,22 +414,17 @@ export default function AuthModal() {
         defaultAddress: regAddress.trim() || null
       });
 
-      // 2. Set credentials and dispatch 2FA OTP verification
+      // 2. The original gateway uses direct login, not /auth/login-init.
       setEmail(cleanEmail);
       setPassword(regPassword);
-
       const deviceId = getOrCreateDeviceId();
-      // Dispatch 6-digit OTP to user's registered email
-      await api.loginInit(cleanEmail, regPassword, deviceId, trustDevice);
+      const loginResult = await api.loginInit(cleanEmail, regPassword, deviceId, trustDevice);
       setLoading(false);
-
-      // 3. Transition to OTP Verification screen (must verify before continuing)
-      setMode('LOGIN_OTP');
-      setTimeLeft(300);
-      setResendCooldown(60);
-      setOtpCode('');
-      setIsOtpAborted(false);
-      showToast(`Account registered! Verification code dispatched to ${cleanEmail}.`, 'info');
+      if (!loginResult.token || !loginResult.user) {
+        throw new Error('Account created, but the gateway did not return a session. Please sign in.');
+      }
+      loginWithAuth(loginResult.user, loginResult.token);
+      showToast(`Account registered. Welcome, ${loginResult.user.name}!`, 'success');
     } catch (err) {
       setLoading(false);
       setErrorMsg(err.message || 'Registration failed.');

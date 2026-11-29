@@ -114,8 +114,6 @@ export const authService = {
 
   loginInit: async (email, password, deviceId = null, trustDevice = false) => {
     const cleanEmail = (email || '').trim().toLowerCase();
-
-    // Check account lockout threshold (5 failed password attempts)
     if ((failedLoginAttempts[cleanEmail] || 0) >= 5) {
       throw {
         forcePasswordReset: true,
@@ -123,56 +121,19 @@ export const authService = {
       };
     }
 
-    // CHECK IF THIS BROWSER/DEVICE IS TRUSTED FOR THIS EMAIL (5-DAY TRUST)
-    if (isDeviceTrusted(cleanEmail)) {
-      try {
-        const directRes = await authService.login(cleanEmail, password);
-        failedLoginAttempts[cleanEmail] = 0;
-
-        if (trustDevice !== false) {
-          saveDeviceTrust(cleanEmail);
-        }
-
-        if (directRes.token) {
-          localStorage.setItem('archon_token', directRes.token);
-        }
-        if (directRes.user) {
-          localStorage.setItem('archon_user', JSON.stringify(directRes.user));
-        }
-
-        return {
-          requireOtp: false,
-          trustedDevice: true,
-          email: cleanEmail,
-          token: directRes.token,
-          user: directRes.user,
-          message: 'Trusted device recognized. OTP verification skipped.'
-        };
-      } catch (err) {
-        failedLoginAttempts[cleanEmail] = (failedLoginAttempts[cleanEmail] || 0) + 1;
-        if (failedLoginAttempts[cleanEmail] >= 5) {
-          throw {
-            forcePasswordReset: true,
-            message: 'Maximum password attempts exceeded (5/5). Your account has been locked. Please reset your password.'
-          };
-        }
-        throw new Error(err.message || 'Invalid email or password.');
-      }
-    }
-
     try {
-      // Backend validates credentials, generates 6-digit OTP, and dispatches real email via Brevo
-      const res = await request('/auth/login-init', {
-        method: 'POST',
-        body: JSON.stringify({ email: cleanEmail, password })
-      });
-
+      // The original gateway authenticates directly at POST /auth/login.
+      // It has generic OTP endpoints, but no /auth/login-init workflow.
+      const res = await authService.login(cleanEmail, password);
       failedLoginAttempts[cleanEmail] = 0;
-
+      if (trustDevice) saveDeviceTrust(cleanEmail);
+      else clearDeviceTrust(cleanEmail);
       return {
-        requireOtp: true,
+        requireOtp: false,
         email: cleanEmail,
-        message: res.message || `Verification code sent to ${cleanEmail}.`
+        token: res.token,
+        user: res.user,
+        message: res.message || 'Signed in successfully.'
       };
     } catch (err) {
       failedLoginAttempts[cleanEmail] = (failedLoginAttempts[cleanEmail] || 0) + 1;
@@ -287,11 +248,6 @@ export const authService = {
       fullName: userData.name || userData.fullName,
       email: cleanEmail,
       password: userData.password,
-      phoneNumber: cleanPhone,
-      phone: cleanPhone,
-      company: userData.company || '',
-      defaultAddress: cleanAddress,
-      address: cleanAddress,
       role: 'customer'
     };
 
