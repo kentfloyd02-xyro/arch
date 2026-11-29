@@ -8,12 +8,16 @@ export async function coreRequest(endpoint, options = {}) {
   const headers = { Accept: 'application/json', ...options.headers };
   if (!(options.body instanceof FormData) && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
   const response = await fetch(`${CORE_PROXY_BASE}${cleanEndpoint}`, { ...options, headers });
-  const data = await response.json().catch(() => ({}));
+  const contentType = response.headers.get('content-type') || '';
+  const data = contentType.includes('application/json') ? await response.json().catch(() => ({})) : {};
   if (!response.ok) {
     const error = new Error(data.message || data.error?.message || `Core API request failed with status ${response.status}`);
     error.status = response.status;
     error.details = data;
     throw error;
+  }
+  if (!contentType.includes('application/json')) {
+    throw new Error('Core API proxy returned an unexpected response. Verify the /api/core deployment route.');
   }
   return data;
 }
