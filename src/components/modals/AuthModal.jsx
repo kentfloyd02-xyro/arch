@@ -414,17 +414,25 @@ export default function AuthModal() {
         defaultAddress: regAddress.trim() || null
       });
 
-      // 2. The original gateway uses direct login, not /auth/login-init.
+      // 2. Sign in, then require the Resend-delivered OTP before opening a session.
       setEmail(cleanEmail);
       setPassword(regPassword);
       const deviceId = getOrCreateDeviceId();
       const loginResult = await api.loginInit(cleanEmail, regPassword, deviceId, trustDevice);
       setLoading(false);
-      if (!loginResult.token || !loginResult.user) {
+      if (loginResult.requireOtp) {
+        setMode('LOGIN_OTP');
+        setTimeLeft(600);
+        setResendCooldown(60);
+        setOtpCode('');
+        setIsOtpAborted(false);
+        showToast(`Account registered. Verification code sent to ${cleanEmail}.`, 'info');
+      } else if (loginResult.token && loginResult.user) {
+        loginWithAuth(loginResult.user, loginResult.token);
+        showToast(`Account registered. Welcome, ${loginResult.user.name}!`, 'success');
+      } else {
         throw new Error('Account created, but the gateway did not return a session. Please sign in.');
       }
-      loginWithAuth(loginResult.user, loginResult.token);
-      showToast(`Account registered. Welcome, ${loginResult.user.name}!`, 'success');
     } catch (err) {
       setLoading(false);
       setErrorMsg(err.message || 'Registration failed.');

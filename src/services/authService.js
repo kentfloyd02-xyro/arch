@@ -40,6 +40,19 @@ function normalizeUser(u, fallbackUser = null) {
 }
 
 const failedLoginAttempts = {};
+const pendingLoginSessions = new Map();
+
+async function requestEmailOtp(endpoint, payload) {
+  const response = await fetch(`/api/${endpoint}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify(payload)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || `OTP request failed with status ${response.status}`);
+  return data;
+}
 
 export const TRUST_DURATION_MS = 5 * 24 * 60 * 60 * 1000; // 5 days
 
@@ -122,18 +135,19 @@ export const authService = {
     }
 
     try {
-      // The original gateway authenticates directly at POST /auth/login.
-      // It has generic OTP endpoints, but no /auth/login-init workflow.
+      // Validate the credentials with the original gateway, then require an
+      // email OTP issued by this app's server-side Resend integration.
       const res = await authService.login(cleanEmail, password);
       failedLoginAttempts[cleanEmail] = 0;
-      if (trustDevice) saveDeviceTrust(cleanEmail);
-      else clearDeviceTrust(cleanEmail);
+      if (isDeviceTrusted(cleanEmail)) {
+        return { requireOtp: false, email: cleanEmail, token: res.token, user: res.user, message: 'Trusted device recognized.' };
+      }
+      pendingLoginSessions.set(cleanEmail, { token: res.token, user: res.user, trustDevice });
+      await requestEmailOtp('otp-send', { email: cleanEmail, purpose: 'LOGIN' });
       return {
-        requireOtp: false,
+        requireOtp: true,
         email: cleanEmail,
-        token: res.token,
-        user: res.user,
-        message: res.message || 'Signed in successfully.'
+        message: 'Verification code sent.'
       };
     } catch (err) {
       failedLoginAttempts[cleanEmail] = (failedLoginAttempts[cleanEmail] || 0) + 1;
@@ -149,15 +163,12 @@ export const authService = {
 
   loginVerifyOtp: async (email, code, deviceId = null, trustDevice = false) => {
     const cleanEmail = (email || '').trim().toLowerCase();
-    const enteredCode = String(code || '').trim();
-
-    const res = await request('/auth/verify-otp', {
-      method: 'POST',
-      body: JSON.stringify({ email: cleanEmail, code: enteredCode })
-    });
-
-    const token = res.token || res.data?.token;
-    const user = normalizeUser(res.user || res.data?.user);
+    await requestEmailOtp('otp-verify', { email: cleanEmail, code, purpose: 'LOGIN' });
+    const pending = pendingLoginSessions.get(cleanEmail);
+    if (!pending?.token || !pending?.user) throw new Error('Your sign-in session expired. Please enter your credentials again.');
+    pendingLoginSessions.delete(cleanEmail);
+    const token = pending.token;
+    const user = normalizeUser(pending.user);
     if (token) {
       localStorage.setItem('archon_token', token);
     }
@@ -165,7 +176,7 @@ export const authService = {
       localStorage.setItem('archon_user', JSON.stringify(user));
     }
 
-    if (trustDevice) {
+    if (trustDevice || pending.trustDevice) {
       saveDeviceTrust(cleanEmail);
     } else {
       clearDeviceTrust(cleanEmail);
@@ -227,11 +238,7 @@ export const authService = {
 
   resendOtp: async (email, purpose) => {
     const cleanEmail = (email || '').trim().toLowerCase();
-
-    const res = await request('/auth/resend-otp', {
-      method: 'POST',
-      body: JSON.stringify({ email: cleanEmail, purpose })
-    });
+    const res = await requestEmailOtp('otp-send', { email: cleanEmail, purpose: 'LOGIN' });
 
     return {
       success: true,

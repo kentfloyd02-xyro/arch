@@ -29,3 +29,11 @@ orders, early cancellation requests, and line-level return requests.
 Catalog/inventory administration, order-status changes, and return approval
 remain in SmartChain and are intentionally not sent by this app.
 
+## OTP email delivery
+
+Set `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `OTP_SIGNING_SECRET` in the
+Vercel environment. The Resend key and signing secret are server-side only.
+`RESEND_FROM_EMAIL` must use a Resend-verified sending domain. Login and new
+account flows use `/api/otp-send` and `/api/otp-verify`; the verification
+challenge is stored in a signed HTTP-only cookie and expires after 10 minutes.
+
