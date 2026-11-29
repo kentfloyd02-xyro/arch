@@ -50,6 +50,7 @@ export function useCustomerOrdersPageController() {
 
   const customerOrders = orders.filter((order) => {
     if (!currentUser) return true;
+    if (order.isCustomerScoped) return true;
     const orderEmail = (order.customerEmail || order.customer_email || '').toLowerCase();
     const orderUserId = order.userId || order.user_id;
     const currentId = currentUser?.id || currentUser?._id;

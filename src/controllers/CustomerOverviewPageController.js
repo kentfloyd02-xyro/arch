@@ -16,6 +16,7 @@ export function useCustomerOverviewPageController() {
 
   const customerOrders = orders.filter(
     (order) =>
+      order.isCustomerScoped ||
       !knownEmails.length ||
       knownEmails.includes((order.customerEmail || '').toLowerCase())
   );

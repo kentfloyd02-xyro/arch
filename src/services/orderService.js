@@ -15,6 +15,10 @@ function toOrder(order) {
   const externalOrderId = order.external_order_id || order.externalOrderId || order.orderNumber || order.id;
   return {
     ...order,
+    // The Core list/detail endpoints are already restricted by
+    // external_customer_id. Their response intentionally omits customer PII,
+    // so dashboard code must not filter these records by email again.
+    isCustomerScoped: true,
     id: externalOrderId,
     // Core subsequent calls always use external_order_id, not order_no.
     orderNumber: externalOrderId,
