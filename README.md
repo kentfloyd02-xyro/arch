@@ -33,7 +33,10 @@ remain in SmartChain and are intentionally not sent by this app.
 
 Set `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `OTP_SIGNING_SECRET` in the
 Vercel environment. The Resend key and signing secret are server-side only.
-`RESEND_FROM_EMAIL` must use a Resend-verified sending domain. Login and new
+`RESEND_FROM_EMAIL` must use a Resend-verified sending domain. Use either
+`Archon Nell <noreply@updates.archonnellincorporated.com>` or the bare verified
+domain `updates.archonnellincorporated.com` (which is converted to that sender).
+Login and new
 account flows use `/api/otp-send` and `/api/otp-verify`; the verification
 challenge is stored in a signed HTTP-only cookie and expires after 10 minutes.
 If `/api/otp-send` returns 502, the response now includes Resend's reason;

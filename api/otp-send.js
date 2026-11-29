@@ -7,8 +7,13 @@ export default async function handler(req, res) {
   if (!/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ message: 'A valid email address is required.' });
 
   const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM_EMAIL;
-  if (!apiKey || !from) return res.status(503).json({ message: 'OTP email delivery is not configured.' });
+  const configuredFrom = String(process.env.RESEND_FROM_EMAIL || '').trim();
+  if (!apiKey || !configuredFrom) return res.status(503).json({ message: 'OTP email delivery is not configured.' });
+  // Allow the environment to contain either a complete Resend sender or just
+  // the verified domain, e.g. updates.archonnellincorporated.com.
+  const from = configuredFrom.includes('@')
+    ? configuredFrom
+    : `Archon Nell <noreply@${configuredFrom}>`;
 
   const { code, value } = createOtpChallenge(email, purpose);
   const emailResponse = await fetch('https://api.resend.com/emails', {
