@@ -986,7 +986,12 @@ export function AppProvider({ children }) {
     } catch {}
 
     try {
-      await api.requestRefund(orderNumber, { reason, damagePhoto, details });
+      await api.requestRefund(orderNumber, {
+        reason,
+        // Core accepts one return request per order line. The legacy refund UI
+        // represents an order-wide request, so submit its eligible lines.
+        externalLineIds: (targetOrder.items || []).map(item => item.external_line_id).filter(Boolean)
+      });
     } catch (err) {
       console.warn('API requestRefund warning:', err.message);
     }

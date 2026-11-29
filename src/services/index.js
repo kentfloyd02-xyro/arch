@@ -1,4 +1,5 @@
 export { API_BASE, BASE_URL, request, checkApiHealth } from './client';
+export { coreRequest } from './coreClient';
 export { authService, isDeviceTrusted, saveDeviceTrust, clearDeviceTrust } from './authService';
 export { productService } from './productService';
 export { orderService } from './orderService';

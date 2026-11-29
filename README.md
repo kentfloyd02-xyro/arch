@@ -12,3 +12,20 @@ Add your Gemini API key to `.env` as `GEMINI_API_KEY=your_key_here`, then start 
 npm.cmd run ai:server
 ```
 
+## SmartChain Core integration
+
+Products and customer orders use the SmartChain Core API through the
+same-origin `/api/core` proxy. Set `SMARTCHAIN_CORE_TOKEN` in the Vercel
+environment (and `.env` for local Vite development). Never use a `VITE_`
+variable for this token: the partner credential must remain server-side.
+
+Before production, put the `/api/core` function behind the application's
+existing authenticated-session middleware and derive `external_customer_id`
+from that session. The Core contract treats this as a trusted backend value;
+do not trust a customer ID supplied by a browser request.
+
+Core supports the publishable catalog, submitting and reading a customer's
+orders, early cancellation requests, and line-level return requests.
+Catalog/inventory administration, order-status changes, and return approval
+remain in SmartChain and are intentionally not sent by this app.
+
