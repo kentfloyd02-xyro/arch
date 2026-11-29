@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { api, checkApiHealth } from '../services/api';
 
 const AppContext = createContext();
@@ -45,8 +45,14 @@ export function AppProvider({ children }) {
   const [isApiConnected, setIsApiConnected] = useState(false);
   const [isApiLoading, setIsApiLoading] = useState(true);
   const [apiError, setApiError] = useState(null);
+  const isRefreshingRef = useRef(false);
 
   const refreshAllData = useCallback(async () => {
+    // Several UI events can request a refresh at once. Keep the catalog stable
+    // while a request is already in progress instead of repeatedly flashing
+    // the loading state and issuing duplicate Core requests.
+    if (isRefreshingRef.current) return;
+    isRefreshingRef.current = true;
     setIsApiLoading(true);
     setApiError(null);
     try {
@@ -292,6 +298,7 @@ export function AppProvider({ children }) {
       setOrders([]);
     } finally {
       setIsApiLoading(false);
+      isRefreshingRef.current = false;
     }
   }, []);
 
@@ -303,20 +310,11 @@ export function AppProvider({ children }) {
     const handleStorageOrSync = () => {
       refreshAllData().catch(() => {});
     };
-    const handleFocusOrVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        refreshAllData().catch(() => {});
-      }
-    };
     window.addEventListener('storage', handleStorageOrSync);
     window.addEventListener('archon_sync', handleStorageOrSync);
-    window.addEventListener('visibilitychange', handleFocusOrVisibility);
-    window.addEventListener('focus', handleFocusOrVisibility);
     return () => {
       window.removeEventListener('storage', handleStorageOrSync);
       window.removeEventListener('archon_sync', handleStorageOrSync);
-      window.removeEventListener('visibilitychange', handleFocusOrVisibility);
-      window.removeEventListener('focus', handleFocusOrVisibility);
     };
   }, [refreshAllData]);
 

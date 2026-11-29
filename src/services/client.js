@@ -1,10 +1,14 @@
-const rawApiBase =
+const configuredApiBase =
   import.meta.env.VITE_API_BASE_URL ||
   (typeof window !== 'undefined' && window.location.hostname !== 'localhost'
     ? `${window.location.origin}/api/v1`
     : 'http://localhost:4000/api/v1');
 
-export const API_BASE = rawApiBase.replace(/\/+$/, '');
+// The Archon authentication gateway is versioned. Older Vercel environments
+// configured the host root, which turns `/auth/register` into a 404.
+const rawApiBase = configuredApiBase.replace(/\/+$/, '');
+const isArchonGateway = /^https:\/\/api\.archonnellincorporated\.com$/i.test(rawApiBase);
+export const API_BASE = isArchonGateway ? `${rawApiBase}/api/v1` : rawApiBase;
 export const BASE_URL = (
   import.meta.env.VITE_BASE_URL ||
   API_BASE.replace(/\/api\/v1$/, '').replace(/\/api$/, '') ||
