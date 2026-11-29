@@ -149,7 +149,7 @@ export function useCustomerOrdersPageController() {
       const isCancelled = rawStatus === 'CANCELLED';
       const delivered = rawStatus === 'DELIVERED';
       const canCancel = ['CONFIRMED', 'PENDING'].includes(rawStatus);
-      const inProgress = ['CONFIRMED', 'PREPARING', 'IN_TRANSIT'].includes(rawStatus);
+      const inProgress = ['NEW', 'ASSIGNED', 'CONFIRMED', 'PREPARING', 'READY_FOR_STOCK_OUT', 'STOCK_OUT_IN_PROGRESS', 'FOR_PACKING', 'PACKING', 'READY_FOR_SHIPMENT', 'FORWARDED_TO_LOGISTICS', 'IN_TRANSIT'].includes(rawStatus);
 
       // Strict 1-trial policy: once requested, approved, or rejected, return cannot be requested again
       const isReturnTrialUsed =
@@ -179,8 +179,16 @@ export function useCustomerOrdersPageController() {
         statusBadgeClass = 'bg-emerald-500/15 text-emerald-300';
       } else {
         const statusLabels = {
+          NEW: 'New',
+          ASSIGNED: 'Assigned',
           CONFIRMED: 'Processing',
           PREPARING: 'Preparing',
+          READY_FOR_STOCK_OUT: 'Ready for stock out',
+          STOCK_OUT_IN_PROGRESS: 'Stock out in progress',
+          FOR_PACKING: 'For packing',
+          PACKING: 'Packing',
+          READY_FOR_SHIPMENT: 'Packed · Ready for shipment',
+          FORWARDED_TO_LOGISTICS: 'Forwarded to logistics',
           IN_TRANSIT: 'Shipped · Out for delivery'
         };
         statusLabel = statusLabels[rawStatus] || rawStatus;

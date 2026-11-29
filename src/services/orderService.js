@@ -7,7 +7,8 @@ const dateOnly = value => new Date(value || Date.now()).toISOString().slice(0, 1
 function customerIdFromSession() {
   try {
     const user = JSON.parse(localStorage.getItem('archon_user') || '{}');
-    return user._id || user.id || user.email || null;
+    return user.external_customer_id || user.externalCustomerId || user.customer_id || user.customerId ||
+      user.user_id || user.userId || user._id || user.id || user.email || null;
   } catch { return null; }
 }
 
@@ -48,14 +49,24 @@ function requireCustomerId(params = {}) {
 export const orderService = {
   getOrders: async (params = {}) => {
     const externalCustomerId = requireCustomerId(params);
-    const query = new URLSearchParams({ external_customer_id: externalCustomerId });
-    if (params.per_page) query.set('per_page', String(params.per_page));
-    if (params.before_order_id) query.set('before_order_id', params.before_order_id);
-    const page = await coreRequest(`${ORDERS_PATH}?${query}`);
-    // The listing endpoint is a summary, so hydrate each entry for line items.
-    return Promise.all((page.data || []).map(order =>
+    const summaries = [];
+    let beforeOrderId = params.before_order_id;
+    do {
+      const query = new URLSearchParams({ external_customer_id: externalCustomerId, per_page: String(params.per_page || 100) });
+      if (beforeOrderId) query.set('before_order_id', beforeOrderId);
+      const page = await coreRequest(`${ORDERS_PATH}?${query}`);
+      summaries.push(...(page.data || []));
+      beforeOrderId = page.next_before_order_id;
+    } while (beforeOrderId);
+
+    // Listing results are enough for the dashboard. Do not make every order
+    // disappear because one detail request is unavailable or delayed.
+    const details = await Promise.allSettled(summaries.map(order =>
       orderService.getOrder(order.external_order_id, { external_customer_id: externalCustomerId })
     ));
+    return details.map((result, index) =>
+      result.status === 'fulfilled' ? result.value : toOrder(summaries[index])
+    );
   },
 
   getOrder: async (externalOrderId, params = {}) => {

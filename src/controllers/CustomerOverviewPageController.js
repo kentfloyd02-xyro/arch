@@ -22,7 +22,7 @@ export function useCustomerOverviewPageController() {
   );
 
   const activeOrders = customerOrders.filter((order) =>
-    ['CONFIRMED', 'PREPARING', 'IN_TRANSIT'].includes(order.status)
+    ['NEW', 'ASSIGNED', 'PREPARING', 'READY_FOR_STOCK_OUT', 'STOCK_OUT_IN_PROGRESS', 'FOR_PACKING', 'PACKING', 'READY_FOR_SHIPMENT', 'FORWARDED_TO_LOGISTICS', 'IN_TRANSIT', 'CONFIRMED'].includes(order.status)
   );
 
   const validPurchasedOrders = customerOrders.filter(
@@ -74,8 +74,16 @@ export function useCustomerOverviewPageController() {
       statusBadgeClass = 'bg-emerald-500/15 text-emerald-300';
     } else {
       const statusLabels = {
+        NEW: 'New',
+        ASSIGNED: 'Assigned',
         CONFIRMED: 'Processing',
         PREPARING: 'Preparing',
+        READY_FOR_STOCK_OUT: 'Ready for stock out',
+        STOCK_OUT_IN_PROGRESS: 'Stock out in progress',
+        FOR_PACKING: 'For packing',
+        PACKING: 'Packing',
+        READY_FOR_SHIPMENT: 'Packed · Ready for shipment',
+        FORWARDED_TO_LOGISTICS: 'Forwarded to logistics',
         IN_TRANSIT: 'Shipped · Out for delivery'
       };
       statusLabel = statusLabels[rawStatus] || rawStatus;
