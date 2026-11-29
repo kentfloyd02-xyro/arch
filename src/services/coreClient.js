@@ -7,7 +7,8 @@ export async function coreRequest(endpoint, options = {}) {
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   const headers = { Accept: 'application/json', ...options.headers };
   if (!(options.body instanceof FormData) && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
-  const response = await fetch(`${CORE_PROXY_BASE}${cleanEndpoint}`, { ...options, headers });
+  const proxyUrl = `${CORE_PROXY_BASE}?path=${encodeURIComponent(cleanEndpoint)}`;
+  const response = await fetch(proxyUrl, { ...options, headers });
   const contentType = response.headers.get('content-type') || '';
   const data = contentType.includes('application/json') ? await response.json().catch(() => ({})) : {};
   if (!response.ok) {
