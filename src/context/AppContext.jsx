@@ -752,6 +752,7 @@ export function AppProvider({ children }) {
             customId: i.id || i.customId,
             productId: i.productId || i.id || i.customId,
             title: i.title,
+            unit: i.unit || 'PCS',
             price: itemPrice,
             quantity: itemQty,
             total: itemPrice * itemQty
@@ -825,57 +826,10 @@ export function AppProvider({ children }) {
 
       return savedOrder;
     } catch (err) {
-      console.warn('Backend order creation failed, falling back to local creation:', err.message);
-
-      const randomSuffix = Math.floor(10000 + Math.random() * 90000);
-      const orderNumber = `AN-ORD-${new Date().getFullYear()}-${randomSuffix}`;
-
-      const newOrder = {
-        orderNumber,
-        date: new Date().toISOString(),
-        customerName: orderData.customerName,
-        customerEmail: orderData.customerEmail,
-        customerPhone: orderData.customerPhone,
-        deliveryAddress: orderData.deliveryAddress,
-        deliveryNotes: orderData.deliveryNotes || '',
-        paymentMethod: orderData.paymentMethod,
-        gcashRefNumber: orderData.gcashRefNumber || '',
-        proofImage: orderData.proofImage || null,
-        items: orderData.items,
-        subtotal: orderData.subtotal,
-        shippingFee: orderData.shippingFee,
-        discountAmount: orderData.discountAmount,
-        discountType: orderData.discountType,
-        totalAmount: orderData.totalAmount,
-        status: 'CONFIRMED',
-        trackingTimeline: [
-          { step: 'Order Placed', time: new Date().toLocaleString(), done: true },
-          { step: 'Payment Review', time: orderData.paymentMethod === 'COD' ? 'Approved (COD)' : 'Payment Verified', done: true },
-          { step: 'Factory Packed', time: 'Estimated 2-4 hours', done: false },
-          { step: 'Out for Delivery', time: 'In dispatch queue', done: false },
-          { step: 'Delivered', time: 'Pending transit', done: false }
-        ]
-      };
-
-      const updatedProducts = products.map(prod => {
-        const prodId = prod.id || prod.customId;
-        const purchased = orderData.items.find(i => (i.id === prodId || i.customId === prodId));
-        if (purchased) {
-          return {
-            ...prod,
-            stock: Math.max(0, prod.stock - purchased.quantity),
-            sold: prod.sold + purchased.quantity
-          };
-        }
-        return prod;
-      });
-
-      setProducts(updatedProducts);
-      setOrders([newOrder, ...orders]);
-      clearCart();
-      setAppliedVoucher(null);
-      showToast(`Order recorded: ${orderNumber}`, 'success');
-      return newOrder;
+      // An accepted SmartChain order is the source of truth. Do not create a
+      // local-only order or show a success screen when Core rejects checkout.
+      console.error('SmartChain order creation failed:', err.message);
+      throw err;
     }
   };
 

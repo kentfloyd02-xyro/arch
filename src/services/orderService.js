@@ -82,6 +82,17 @@ export const orderService = {
       `AN-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
     const externalCustomerId = orderData.external_customer_id || orderData.userId || customerIdFromSession();
     if (!externalCustomerId) throw new Error('A signed-in customer account is required to submit an order.');
+    const items = (orderData.items || []).map((item, index) => ({
+      external_line_id: String(item.external_line_id || item.externalLineId || `${externalOrderId}-${index + 1}`),
+      product_id: Number(item.productId || item.dbId || item.id),
+      quantity: Number(item.quantity), unit: item.unit || 'PCS', unit_price: money(item.price ?? item.unit_price)
+    }));
+    // SmartChain Core has no shipping/discount fields and validates that the
+    // submitted order total exactly matches the persisted line amounts.
+    const coreTotal = items.reduce(
+      (sum, item) => sum + Number(item.quantity || 0) * Number(item.unit_price || 0),
+      0
+    );
     const payload = {
       external_order_id: String(externalOrderId),
       external_customer_id: String(externalCustomerId),
@@ -90,12 +101,7 @@ export const orderService = {
       customer_address: orderData.deliveryAddress,
       order_date: dateOnly(orderData.order_date || orderData.date),
       required_delivery_date: dateOnly(orderData.required_delivery_date || orderData.requiredDeliveryDate || Date.now() + 86400000),
-      currency: 'PHP', total: money(orderData.totalAmount ?? orderData.total),
-      items: (orderData.items || []).map((item, index) => ({
-        external_line_id: String(item.external_line_id || item.externalLineId || `${externalOrderId}-${index + 1}`),
-        product_id: Number(item.productId || item.dbId || item.id),
-        quantity: Number(item.quantity), unit: item.unit || 'PCS', unit_price: money(item.price ?? item.unit_price)
-      }))
+      currency: 'PHP', total: money(coreTotal), items
     };
     const acknowledgment = await coreRequest(ORDERS_PATH, { method: 'POST', body: JSON.stringify(payload) });
     return toOrder({ ...acknowledgment, ...payload, status: acknowledgment.status || 'NEW' });
