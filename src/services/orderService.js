@@ -4,11 +4,12 @@ const ORDERS_PATH = '/integrations/ecommerce/v1/orders';
 const money = value => Number(value || 0).toFixed(2);
 const dateOnly = value => new Date(value || Date.now()).toISOString().slice(0, 10);
 
-function customerIdFromSession() {
+function externalUserIdFromSession() {
   try {
     const user = JSON.parse(localStorage.getItem('archon_user') || '{}');
-    return user.external_customer_id || user.externalCustomerId || user.customer_id || user.customerId ||
-      user.user_id || user.userId || user._id || user.id || user.email || null;
+    // `external_user_id` is the SmartChain ownership key. Never fall back to
+    // email: two accounts or a changed email must not share an order stream.
+    return user.external_user_id || user.externalUserId || user.user_id || user.userId || user._id || user.id || null;
   } catch { return null; }
 }
 
@@ -17,7 +18,7 @@ function toOrder(order) {
   return {
     ...order,
     // The Core list/detail endpoints are already restricted by
-    // external_customer_id. Their response intentionally omits customer PII,
+    // external_user_id. Their response intentionally omits customer PII,
     // so dashboard code must not filter these records by email again.
     isCustomerScoped: true,
     id: externalOrderId,
@@ -40,19 +41,19 @@ function toOrder(order) {
   };
 }
 
-function requireCustomerId(params = {}) {
-  const externalCustomerId = params.external_customer_id || customerIdFromSession();
-  if (!externalCustomerId) throw new Error('A signed-in customer account is required to read SmartChain orders.');
-  return externalCustomerId;
+function requireExternalUserId(params = {}) {
+  const externalUserId = params.external_user_id || params.externalUserId || externalUserIdFromSession();
+  if (!externalUserId) throw new Error('A signed-in customer account with a stable user ID is required to read SmartChain orders.');
+  return externalUserId;
 }
 
 export const orderService = {
   getOrders: async (params = {}) => {
-    const externalCustomerId = requireCustomerId(params);
+    const externalUserId = requireExternalUserId(params);
     const summaries = [];
     let beforeOrderId = params.before_order_id;
     do {
-      const query = new URLSearchParams({ external_customer_id: externalCustomerId, per_page: String(params.per_page || 100) });
+      const query = new URLSearchParams({ external_user_id: externalUserId, per_page: String(params.per_page || 100) });
       if (beforeOrderId) query.set('before_order_id', beforeOrderId);
       const page = await coreRequest(`${ORDERS_PATH}?${query}`);
       summaries.push(...(page.data || []));
@@ -62,7 +63,7 @@ export const orderService = {
     // Listing results are enough for the dashboard. Do not make every order
     // disappear because one detail request is unavailable or delayed.
     const details = await Promise.allSettled(summaries.map(order =>
-      orderService.getOrder(order.external_order_id, { external_customer_id: externalCustomerId })
+      orderService.getOrder(order.external_order_id, { external_user_id: externalUserId })
     ));
     return details.map((result, index) =>
       result.status === 'fulfilled' ? result.value : toOrder(summaries[index])
@@ -70,8 +71,8 @@ export const orderService = {
   },
 
   getOrder: async (externalOrderId, params = {}) => {
-    const externalCustomerId = params.external_customer_id || customerIdFromSession();
-    const query = externalCustomerId ? `?${new URLSearchParams({ external_customer_id: externalCustomerId })}` : '';
+    const externalUserId = params.external_user_id || params.externalUserId || externalUserIdFromSession();
+    const query = externalUserId ? `?${new URLSearchParams({ external_user_id: externalUserId })}` : '';
     return toOrder(await coreRequest(`${ORDERS_PATH}/${encodeURIComponent(externalOrderId)}${query}`));
   },
 
@@ -80,8 +81,8 @@ export const orderService = {
   createOrder: async orderData => {
     const externalOrderId = orderData.external_order_id || orderData.externalOrderId || orderData.orderNumber ||
       `AN-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
-    const externalCustomerId = orderData.external_customer_id || orderData.userId || customerIdFromSession();
-    if (!externalCustomerId) throw new Error('A signed-in customer account is required to submit an order.');
+    const externalUserId = orderData.external_user_id || orderData.externalUserId || externalUserIdFromSession();
+    if (!externalUserId) throw new Error('A signed-in customer account with a stable user ID is required to submit an order.');
     const items = (orderData.items || []).map((item, index) => ({
       external_line_id: String(item.external_line_id || item.externalLineId || `${externalOrderId}-${index + 1}`),
       product_id: Number(item.productId || item.dbId || item.id),
@@ -95,7 +96,7 @@ export const orderService = {
     );
     const payload = {
       external_order_id: String(externalOrderId),
-      external_customer_id: String(externalCustomerId),
+      external_user_id: String(externalUserId),
       customer_name: orderData.customerName,
       customer_contact: orderData.customerPhone || orderData.customerEmail,
       customer_address: orderData.deliveryAddress,

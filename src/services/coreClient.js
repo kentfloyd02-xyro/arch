@@ -6,6 +6,11 @@ const CORE_PROXY_BASE = (import.meta.env.VITE_CORE_PROXY_BASE_URL || '/api/core'
 export async function coreRequest(endpoint, options = {}) {
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   const headers = { Accept: 'application/json', ...options.headers };
+  // Order ownership is derived by the server-side Core proxy from this
+  // gateway session. The SmartChain partner credential never reaches the
+  // browser, and callers cannot select another customer's owner ID.
+  const sessionToken = localStorage.getItem('archon_token');
+  if (sessionToken && !headers.Authorization) headers.Authorization = `Bearer ${sessionToken}`;
   if (!(options.body instanceof FormData) && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
   const proxyUrl = `${CORE_PROXY_BASE}?path=${encodeURIComponent(cleanEndpoint)}`;
   const response = await fetch(proxyUrl, { ...options, headers });
