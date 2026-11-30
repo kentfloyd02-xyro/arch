@@ -3,6 +3,18 @@
 const CORE_PROXY_BASE = (import.meta.env.VITE_CORE_PROXY_BASE_URL || '/api/core')
   .replace(/\/+$/, '');
 
+function validationDetail(data) {
+  const fields = data?.error?.fields || data?.fields || data?.errors;
+  if (!fields) return '';
+  if (Array.isArray(fields)) return fields.join(', ');
+  if (typeof fields === 'object') {
+    return Object.entries(fields)
+      .map(([field, message]) => `${field}: ${Array.isArray(message) ? message.join(', ') : message}`)
+      .join('; ');
+  }
+  return String(fields);
+}
+
 export async function coreRequest(endpoint, options = {}) {
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   const headers = { Accept: 'application/json', ...options.headers };
@@ -17,7 +29,9 @@ export async function coreRequest(endpoint, options = {}) {
   const contentType = response.headers.get('content-type') || '';
   const data = contentType.includes('application/json') ? await response.json().catch(() => ({})) : {};
   if (!response.ok) {
-    const error = new Error(data.message || data.error?.message || `Core API request failed with status ${response.status}`);
+    const message = String(data.message || data.error?.message || `Core API request failed with status ${response.status}`);
+    const detail = validationDetail(data);
+    const error = new Error(detail && !message.includes(detail) ? `${message}: ${detail}` : message);
     error.status = response.status;
     error.details = data;
     throw error;
