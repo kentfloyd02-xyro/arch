@@ -20,8 +20,8 @@ environment (and `.env` for local Vite development). Never use a `VITE_`
 variable for this token: the partner credential must remain server-side.
 
 Before production, put the `/api/core` function behind the application's
-existing authenticated-session middleware and derive `external_user_id` from
-that session. The Core proxy now verifies the gateway bearer token with
+existing authenticated-session middleware and derive the stable account ID
+for `external_customer_id` from that session. The Core proxy now verifies the gateway bearer token with
 `/auth/me` and injects that stable account ID for order reads and creates;
 it discards an owner ID supplied by the browser. This prevents one account's
 dashboard from showing another account's orders.

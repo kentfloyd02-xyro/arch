@@ -44,11 +44,12 @@ export default async function handler(req, res) {
     }
     // Do not trust an owner ID supplied by the browser. The account behind
     // the gateway token is the only owner that can be sent to SmartChain.
-    upstreamQuery.delete('external_customer_id');
-    upstreamQuery.set('external_user_id', String(externalUserId));
+    // The live Core schema names this ownership field external_customer_id.
+    upstreamQuery.delete('external_user_id');
+    upstreamQuery.set('external_customer_id', String(externalUserId));
     if (isOrderCreate) {
-      upstreamBody = { ...(req.body || {}), external_user_id: String(externalUserId) };
-      delete upstreamBody.external_customer_id;
+      upstreamBody = { ...(req.body || {}), external_customer_id: String(externalUserId) };
+      delete upstreamBody.external_user_id;
     }
   }
 

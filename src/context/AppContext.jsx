@@ -737,9 +737,9 @@ export function AppProvider({ children }) {
 
       const payload = {
         ...orderData,
-        // SmartChain owns an order through the stable gateway account ID, not
-        // its customer details or email address.
-        external_user_id: currentUser?.external_user_id || currentUser?.externalUserId || currentUser?.user_id || currentUser?.userId || currentUser?._id || currentUser?.id || null,
+        // SmartChain receives this documented field, but its value is the
+        // stable gateway account ID—not customer details or email.
+        external_customer_id: currentUser?.external_user_id || currentUser?.externalUserId || currentUser?.user_id || currentUser?.userId || currentUser?._id || currentUser?.id || null,
         total: Number(orderData.totalAmount || orderData.total || 0),
         totalAmount: Number(orderData.totalAmount || orderData.total || 0),
         discount: Number(orderData.discountAmount || orderData.discount || 0),

@@ -7,7 +7,7 @@ const dateOnly = value => new Date(value || Date.now()).toISOString().slice(0, 1
 function externalUserIdFromSession() {
   try {
     const user = JSON.parse(localStorage.getItem('archon_user') || '{}');
-    // `external_user_id` is the SmartChain ownership key. Never fall back to
+    // This is the gateway user's stable ownership key. Never fall back to
     // email: two accounts or a changed email must not share an order stream.
     return user.external_user_id || user.externalUserId || user.user_id || user.userId || user._id || user.id || null;
   } catch { return null; }
@@ -18,7 +18,7 @@ function toOrder(order) {
   return {
     ...order,
     // The Core list/detail endpoints are already restricted by
-    // external_user_id. Their response intentionally omits customer PII,
+    // external_customer_id. Their response intentionally omits customer PII,
     // so dashboard code must not filter these records by email again.
     isCustomerScoped: true,
     id: externalOrderId,
@@ -42,7 +42,7 @@ function toOrder(order) {
 }
 
 function requireExternalUserId(params = {}) {
-  const externalUserId = params.external_user_id || params.externalUserId || externalUserIdFromSession();
+  const externalUserId = params.external_customer_id || params.externalCustomerId || externalUserIdFromSession();
   if (!externalUserId) throw new Error('A signed-in customer account with a stable user ID is required to read SmartChain orders.');
   return externalUserId;
 }
@@ -53,7 +53,7 @@ export const orderService = {
     const summaries = [];
     let beforeOrderId = params.before_order_id;
     do {
-      const query = new URLSearchParams({ external_user_id: externalUserId, per_page: String(params.per_page || 100) });
+      const query = new URLSearchParams({ external_customer_id: externalUserId, per_page: String(params.per_page || 100) });
       if (beforeOrderId) query.set('before_order_id', beforeOrderId);
       const page = await coreRequest(`${ORDERS_PATH}?${query}`);
       summaries.push(...(page.data || []));
@@ -63,7 +63,7 @@ export const orderService = {
     // Listing results are enough for the dashboard. Do not make every order
     // disappear because one detail request is unavailable or delayed.
     const details = await Promise.allSettled(summaries.map(order =>
-      orderService.getOrder(order.external_order_id, { external_user_id: externalUserId })
+      orderService.getOrder(order.external_order_id, { external_customer_id: externalUserId })
     ));
     return details.map((result, index) =>
       result.status === 'fulfilled' ? result.value : toOrder(summaries[index])
@@ -71,8 +71,8 @@ export const orderService = {
   },
 
   getOrder: async (externalOrderId, params = {}) => {
-    const externalUserId = params.external_user_id || params.externalUserId || externalUserIdFromSession();
-    const query = externalUserId ? `?${new URLSearchParams({ external_user_id: externalUserId })}` : '';
+    const externalUserId = params.external_customer_id || params.externalCustomerId || externalUserIdFromSession();
+    const query = externalUserId ? `?${new URLSearchParams({ external_customer_id: externalUserId })}` : '';
     return toOrder(await coreRequest(`${ORDERS_PATH}/${encodeURIComponent(externalOrderId)}${query}`));
   },
 
@@ -81,7 +81,7 @@ export const orderService = {
   createOrder: async orderData => {
     const externalOrderId = orderData.external_order_id || orderData.externalOrderId || orderData.orderNumber ||
       `AN-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
-    const externalUserId = orderData.external_user_id || orderData.externalUserId || externalUserIdFromSession();
+    const externalUserId = orderData.external_customer_id || orderData.externalCustomerId || externalUserIdFromSession();
     if (!externalUserId) throw new Error('A signed-in customer account with a stable user ID is required to submit an order.');
     const items = (orderData.items || []).map((item, index) => ({
       external_line_id: String(item.external_line_id || item.externalLineId || `${externalOrderId}-${index + 1}`),
@@ -96,7 +96,7 @@ export const orderService = {
     );
     const payload = {
       external_order_id: String(externalOrderId),
-      external_user_id: String(externalUserId),
+      external_customer_id: String(externalUserId),
       customer_name: orderData.customerName,
       customer_contact: orderData.customerPhone || orderData.customerEmail,
       customer_address: orderData.deliveryAddress,
