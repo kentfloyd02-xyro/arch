@@ -36,9 +36,10 @@ export default async function handler(req, res) {
   const isOrderCreate = req.method === 'POST' && path === '/integrations/ecommerce/v1/orders';
   let upstreamQuery = new URLSearchParams(query);
   let upstreamBody = req.body;
+  let externalUserId = null;
 
   if (isOrderLookup || isOrderCreate) {
-    const externalUserId = await authenticatedExternalUserId(req);
+    externalUserId = await authenticatedExternalUserId(req);
     if (!externalUserId) {
       return res.status(401).json({ message: 'A valid signed-in account is required for SmartChain orders.' });
     }
@@ -53,19 +54,42 @@ export default async function handler(req, res) {
     }
   }
 
-  const normalizedQuery = upstreamQuery.toString();
-  const upstream = await fetch(`${SMARTCHAIN_ORIGIN}/api${path}${normalizedQuery ? `?${normalizedQuery}` : ''}`, {
-    method: req.method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/json',
-      ...(req.body ? { 'Content-Type': 'application/json' } : {})
-    },
-    body: ['GET', 'HEAD'].includes(req.method) ? undefined : JSON.stringify(upstreamBody)
-  });
+  const requestCore = (targetQuery, targetBody) => {
+    const normalizedQuery = targetQuery.toString();
+    return fetch(`${SMARTCHAIN_ORIGIN}/api${path}${normalizedQuery ? `?${normalizedQuery}` : ''}`, {
+      method: req.method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+        ...(req.body ? { 'Content-Type': 'application/json' } : {})
+      },
+      body: ['GET', 'HEAD'].includes(req.method) ? undefined : JSON.stringify(targetBody)
+    });
+  };
+
+  let upstream = await requestCore(upstreamQuery, upstreamBody);
+  let ownerField = 'external_customer_id';
+
+  // SmartChain recently introduced external_user_id, while the deployed
+  // OpenAPI document still advertises external_customer_id. A 422 from the
+  // first form is safe to retry: no order was accepted, and the owner remains
+  // derived from the authenticated gateway account in both requests.
+  if (upstream.status === 422 && externalUserId && (isOrderLookup || isOrderCreate)) {
+    const retryQuery = new URLSearchParams(upstreamQuery);
+    retryQuery.delete('external_customer_id');
+    retryQuery.set('external_user_id', String(externalUserId));
+    let retryBody = upstreamBody;
+    if (isOrderCreate) {
+      retryBody = { ...(upstreamBody || {}), external_user_id: String(externalUserId) };
+      delete retryBody.external_customer_id;
+    }
+    upstream = await requestCore(retryQuery, retryBody);
+    ownerField = 'external_user_id';
+  }
 
   const body = await upstream.text();
   res.status(upstream.status);
   res.setHeader('Content-Type', upstream.headers.get('content-type') || 'application/json');
+  res.setHeader('X-SmartChain-Owner-Field', ownerField);
   return res.send(body);
 }
