@@ -437,6 +437,32 @@ export const authService = {
     });
 
     return Array.from(map.values());
+  },
+
+  deleteCustomer: async (identifier, emailForCache = null) => {
+    const cleanTarget = String(identifier || emailForCache || '').trim();
+    if (!cleanTarget) {
+      throw new Error('Missing user identifier.');
+    }
+
+    const res = await request(`/auth/users/${encodeURIComponent(cleanTarget)}`, {
+      method: 'DELETE'
+    });
+
+    // Purge from local registered customer cache if present
+    try {
+      const targetEmail = (emailForCache || (cleanTarget.includes('@') ? cleanTarget : '')).toLowerCase().trim();
+      const raw = localStorage.getItem('archon_registered_customers_cache');
+      if (raw && targetEmail) {
+        const list = JSON.parse(raw);
+        if (Array.isArray(list)) {
+          const updated = list.filter((u) => (u.email || '').toLowerCase().trim() !== targetEmail);
+          localStorage.setItem('archon_registered_customers_cache', JSON.stringify(updated));
+        }
+      }
+    } catch {}
+
+    return res;
   }
 };
 

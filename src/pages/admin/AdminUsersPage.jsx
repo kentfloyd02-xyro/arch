@@ -1,6 +1,6 @@
 import React from 'react';
 import { useAdminUsersPageController } from '../../controllers/AdminUsersPageController';
-import { Users, Search, RefreshCw, Lock, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { Users, Search, RefreshCw, Lock, ShieldCheck, ShieldAlert, Trash2, AlertTriangle, X } from 'lucide-react';
 
 export default function AdminUsersPage() {
   const {
@@ -12,7 +12,12 @@ export default function AdminUsersPage() {
     withheldUsersCount,
     usersLoading,
     fetchRegisteredUsers,
-    filteredCustomers
+    filteredCustomers,
+    deleteModalUser,
+    isDeleting,
+    openDeleteModal,
+    closeDeleteModal,
+    handleConfirmDeleteUser
   } = useAdminUsersPageController();
 
   return (
@@ -97,6 +102,7 @@ export default function AdminUsersPage() {
                 <th className="p-3 text-[10px] uppercase tracking-wider text-slate-400 text-center">Orders</th>
                 <th className="p-3 text-[10px] uppercase tracking-wider text-slate-400 text-right">Lifetime Spend</th>
                 <th className="p-3 text-[10px] uppercase tracking-wider text-slate-400">Last Order Date</th>
+                <th className="p-3 text-[10px] uppercase tracking-wider text-slate-400 text-center">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#142958]">
@@ -156,10 +162,97 @@ export default function AdminUsersPage() {
                   <td className="p-3 text-slate-400 font-mono text-[11px] whitespace-nowrap">
                     {customer.lastOrderDateFormatted}
                   </td>
+                  <td className="p-3 text-center whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => openDeleteModal(customer)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-[11px] font-bold transition-all cursor-pointer active:scale-95"
+                      title={`Delete ${customer.customerName}`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteModalUser && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#0b1b3d] border border-[#142958] rounded-3xl max-w-md w-full shadow-2xl overflow-hidden flex flex-col text-white animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-5 border-b border-[#142958] flex items-center justify-between bg-[#07132c]">
+              <div className="flex items-center gap-3">
+                <div className="p-2 bg-rose-500/20 border border-rose-500/30 rounded-xl text-rose-400">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-white">Delete User Account</h3>
+                  <p className="text-[11px] text-slate-400">Permanent action confirmation</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeDeleteModal}
+                disabled={isDeleting}
+                className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-[#142958] transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs">
+              <div className="p-3 bg-rose-500/10 border border-rose-500/25 rounded-xl text-rose-200 flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <span className="font-bold block text-rose-300">Are you sure you want to delete this user?</span>
+                  <span className="text-slate-300">
+                    {deleteModalUser.isRegistered
+                      ? 'This will permanently remove the registered account and revoke active sessions. Existing order totals remain intact for accounting history.'
+                      : 'This will remove this order client profile from the Manage Users directory.'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-[#07132c] border border-[#142958] space-y-1.5">
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-400">Name:</span>
+                  <span className="font-bold text-white">{deleteModalUser.customerName}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-400">Email:</span>
+                  <span className="font-mono text-blue-300">{deleteModalUser.displayEmail}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-400">Orders:</span>
+                  <span className="font-mono font-bold text-slate-200">{deleteModalUser.orderCount}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 bg-[#07132c] border-t border-[#142958] flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={closeDeleteModal}
+                disabled={isDeleting}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-300 hover:bg-[#142958] transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteUser}
+                disabled={isDeleting}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white shadow-lg transition-colors flex items-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>{isDeleting ? 'Deleting...' : 'Confirm Delete'}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

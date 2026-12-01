@@ -35,6 +35,7 @@ export function aggregateCustomerAccounts(registeredUsers = [], orders = []) {
       const email = u.email ? u.email.toLowerCase().trim() : '';
       if (email) {
         allCustomersMap.set(email, {
+          id: u.id || u._id || null,
           customerName: u.name || u.fullName || 'Customer',
           customerEmail: u.email,
           customerPhone: u.phone || u.phoneNumber || '',
@@ -150,12 +151,22 @@ export function aggregateCustomerAccounts(registeredUsers = [], orders = []) {
 }
 
 export function useAdminUsersPageController() {
-  const { orders } = useApp();
+  const { orders, showToast } = useApp();
 
   const [registeredUsers, setRegisteredUsers] = useState([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [userSearch, setUserSearch] = useState('');
   const [userConsentFilter, setUserConsentFilter] = useState('all');
+  const [deleteModalUser, setDeleteModalUser] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deletedKeys, setDeletedKeys] = useState(() => {
+    try {
+      const saved = localStorage.getItem('archon_deleted_customers');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
 
   const fetchRegisteredUsers = (isBackground = false) => {
     if (!isBackground) setUsersLoading(true);
@@ -173,7 +184,70 @@ export function useAdminUsersPageController() {
     fetchRegisteredUsers();
   }, []);
 
-  const customersList = aggregateCustomerAccounts(registeredUsers, orders);
+  const openDeleteModal = (customer) => {
+    setDeleteModalUser(customer);
+  };
+
+  const closeDeleteModal = () => {
+    if (isDeleting) return;
+    setDeleteModalUser(null);
+  };
+
+  const handleConfirmDeleteUser = async () => {
+    if (!deleteModalUser) return;
+    const targetEmail = (deleteModalUser.customerEmail || '').toLowerCase().trim();
+    const targetKey = targetEmail || (deleteModalUser.customerPhone || '').trim();
+    const identifier = deleteModalUser.id || deleteModalUser.customerEmail;
+
+    setIsDeleting(true);
+    try {
+      if (deleteModalUser.isRegistered && identifier) {
+        await api.deleteCustomer(identifier, deleteModalUser.customerEmail);
+      } else if (identifier) {
+        await api.deleteCustomer(identifier, deleteModalUser.customerEmail).catch((err) => {
+          if (!String(err?.message || '').toLowerCase().includes('not found')) {
+            throw err;
+          }
+        });
+      }
+
+      setRegisteredUsers((prev) =>
+        prev.filter((u) => {
+          const uEmail = (u.email || '').toLowerCase().trim();
+          return uEmail !== targetEmail && (!deleteModalUser.id || u.id !== deleteModalUser.id);
+        })
+      );
+
+      if (targetKey) {
+        setDeletedKeys((prev) => {
+          const next = prev.includes(targetKey) ? prev : [...prev, targetKey];
+          try {
+            localStorage.setItem('archon_deleted_customers', JSON.stringify(next));
+          } catch {}
+          return next;
+        });
+      }
+
+      api.logActivity(
+        'users',
+        'USER_DELETED',
+        `Deleted customer account: ${deleteModalUser.customerName} (${deleteModalUser.customerEmail || deleteModalUser.customerPhone || 'N/A'})`,
+        deleteModalUser.id || targetKey
+      );
+
+      showToast(`User "${deleteModalUser.customerName}" deleted successfully.`, 'success');
+      setDeleteModalUser(null);
+    } catch (err) {
+      showToast(err.message || 'Failed to delete user account.', 'error');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const customersList = aggregateCustomerAccounts(registeredUsers, orders).filter((c) => {
+    const key = (c.customerEmail || c.customerPhone || '').toLowerCase().trim();
+    return !key || !deletedKeys.includes(key);
+  });
 
   const consentedUsersCount = customersList.filter(
     (c) => c.privacyConsent?.granted !== false
@@ -255,7 +329,12 @@ export function useAdminUsersPageController() {
     withheldUsersCount,
     usersLoading,
     fetchRegisteredUsers,
-    filteredCustomers
+    filteredCustomers,
+    deleteModalUser,
+    isDeleting,
+    openDeleteModal,
+    closeDeleteModal,
+    handleConfirmDeleteUser
   };
 }
 
