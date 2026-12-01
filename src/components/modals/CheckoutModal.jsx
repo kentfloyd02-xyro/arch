@@ -231,6 +231,7 @@ export default function CheckoutModal() {
           id: item.product.id,
           productId: item.product.dbId || item.product._id || item.product.id,
           title: item.product.title,
+          unit: item.product.unit || 'PCS',
           price: itemPrice,
           quantity: itemQty,
           total: itemPrice * itemQty

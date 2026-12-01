@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { api, checkApiHealth } from '../services/api';
 
 const AppContext = createContext();
@@ -45,8 +45,14 @@ export function AppProvider({ children }) {
   const [isApiConnected, setIsApiConnected] = useState(false);
   const [isApiLoading, setIsApiLoading] = useState(true);
   const [apiError, setApiError] = useState(null);
+  const isRefreshingRef = useRef(false);
 
   const refreshAllData = useCallback(async () => {
+    // Several UI events can request a refresh at once. Keep the catalog stable
+    // while a request is already in progress instead of repeatedly flashing
+    // the loading state and issuing duplicate Core requests.
+    if (isRefreshingRef.current) return;
+    isRefreshingRef.current = true;
     setIsApiLoading(true);
     setApiError(null);
     try {
@@ -292,6 +298,7 @@ export function AppProvider({ children }) {
       setOrders([]);
     } finally {
       setIsApiLoading(false);
+      isRefreshingRef.current = false;
     }
   }, []);
 
@@ -303,20 +310,11 @@ export function AppProvider({ children }) {
     const handleStorageOrSync = () => {
       refreshAllData().catch(() => {});
     };
-    const handleFocusOrVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        refreshAllData().catch(() => {});
-      }
-    };
     window.addEventListener('storage', handleStorageOrSync);
     window.addEventListener('archon_sync', handleStorageOrSync);
-    window.addEventListener('visibilitychange', handleFocusOrVisibility);
-    window.addEventListener('focus', handleFocusOrVisibility);
     return () => {
       window.removeEventListener('storage', handleStorageOrSync);
       window.removeEventListener('archon_sync', handleStorageOrSync);
-      window.removeEventListener('visibilitychange', handleFocusOrVisibility);
-      window.removeEventListener('focus', handleFocusOrVisibility);
     };
   }, [refreshAllData]);
 
@@ -528,7 +526,7 @@ export function AppProvider({ children }) {
   const triggerOtp = async (email, onSuccess) => {
     try {
       showToast(`Dispatching 6-digit OTP code to ${email}...`, 'info');
-      const res = await api.sendOtp(email);
+      const res = await api.sendOtp(email, 'CHECKOUT');
       const expiresAt = Date.now() + 5 * 60 * 1000;
 
       setOtpState({
@@ -540,7 +538,7 @@ export function AppProvider({ children }) {
         onSuccessCallback: onSuccess
       });
 
-      showToast(res.message || `Verification code sent to ${email} via Brevo SMTP`, 'success');
+      showToast(res.message || `Verification code sent to ${email}.`, 'success');
     } catch (err) {
       showToast(err.message || 'Failed to send OTP code. Please try again.', 'error');
     }
@@ -553,7 +551,7 @@ export function AppProvider({ children }) {
     }
 
     try {
-      await api.verifyOtp(otpState.email, enteredCode);
+      await api.verifyOtp(otpState.email, enteredCode, 'CHECKOUT');
       setOtpState(prev => ({ ...prev, isVerified: true, isOpen: false }));
       showToast('Email verified successfully.', 'success');
       if (otpState.onSuccessCallback) {
@@ -561,15 +559,6 @@ export function AppProvider({ children }) {
       }
       return true;
     } catch (err) {
-
-      if (otpState.generatedCode && enteredCode.trim() === otpState.generatedCode.trim()) {
-        setOtpState(prev => ({ ...prev, isVerified: true, isOpen: false }));
-        showToast('Email verified successfully.', 'success');
-        if (otpState.onSuccessCallback) {
-          otpState.onSuccessCallback();
-        }
-        return true;
-      }
       showToast(err.message || 'Invalid or expired OTP code.', 'error');
       return false;
     }
@@ -748,7 +737,9 @@ export function AppProvider({ children }) {
 
       const payload = {
         ...orderData,
-        userId: currentUser?._id || currentUser?.id || null,
+        // SmartChain receives this documented field, but its value is the
+        // stable gateway account ID—not customer details or email.
+        external_customer_id: currentUser?.external_user_id || currentUser?.externalUserId || currentUser?.user_id || currentUser?.userId || currentUser?._id || currentUser?.id || null,
         total: Number(orderData.totalAmount || orderData.total || 0),
         totalAmount: Number(orderData.totalAmount || orderData.total || 0),
         discount: Number(orderData.discountAmount || orderData.discount || 0),
@@ -763,6 +754,7 @@ export function AppProvider({ children }) {
             customId: i.id || i.customId,
             productId: i.productId || i.id || i.customId,
             title: i.title,
+            unit: i.unit || 'PCS',
             price: itemPrice,
             quantity: itemQty,
             total: itemPrice * itemQty
@@ -836,57 +828,10 @@ export function AppProvider({ children }) {
 
       return savedOrder;
     } catch (err) {
-      console.warn('Backend order creation failed, falling back to local creation:', err.message);
-
-      const randomSuffix = Math.floor(10000 + Math.random() * 90000);
-      const orderNumber = `AN-ORD-${new Date().getFullYear()}-${randomSuffix}`;
-
-      const newOrder = {
-        orderNumber,
-        date: new Date().toISOString(),
-        customerName: orderData.customerName,
-        customerEmail: orderData.customerEmail,
-        customerPhone: orderData.customerPhone,
-        deliveryAddress: orderData.deliveryAddress,
-        deliveryNotes: orderData.deliveryNotes || '',
-        paymentMethod: orderData.paymentMethod,
-        gcashRefNumber: orderData.gcashRefNumber || '',
-        proofImage: orderData.proofImage || null,
-        items: orderData.items,
-        subtotal: orderData.subtotal,
-        shippingFee: orderData.shippingFee,
-        discountAmount: orderData.discountAmount,
-        discountType: orderData.discountType,
-        totalAmount: orderData.totalAmount,
-        status: 'CONFIRMED',
-        trackingTimeline: [
-          { step: 'Order Placed', time: new Date().toLocaleString(), done: true },
-          { step: 'Payment Review', time: orderData.paymentMethod === 'COD' ? 'Approved (COD)' : 'Payment Verified', done: true },
-          { step: 'Factory Packed', time: 'Estimated 2-4 hours', done: false },
-          { step: 'Out for Delivery', time: 'In dispatch queue', done: false },
-          { step: 'Delivered', time: 'Pending transit', done: false }
-        ]
-      };
-
-      const updatedProducts = products.map(prod => {
-        const prodId = prod.id || prod.customId;
-        const purchased = orderData.items.find(i => (i.id === prodId || i.customId === prodId));
-        if (purchased) {
-          return {
-            ...prod,
-            stock: Math.max(0, prod.stock - purchased.quantity),
-            sold: prod.sold + purchased.quantity
-          };
-        }
-        return prod;
-      });
-
-      setProducts(updatedProducts);
-      setOrders([newOrder, ...orders]);
-      clearCart();
-      setAppliedVoucher(null);
-      showToast(`Order recorded: ${orderNumber}`, 'success');
-      return newOrder;
+      // An accepted SmartChain order is the source of truth. Do not create a
+      // local-only order or show a success screen when Core rejects checkout.
+      console.error('SmartChain order creation failed:', err.message);
+      throw err;
     }
   };
 
@@ -986,7 +931,12 @@ export function AppProvider({ children }) {
     } catch {}
 
     try {
-      await api.requestRefund(orderNumber, { reason, damagePhoto, details });
+      await api.requestRefund(orderNumber, {
+        reason,
+        // Core accepts one return request per order line. The legacy refund UI
+        // represents an order-wide request, so submit its eligible lines.
+        externalLineIds: (targetOrder.items || []).map(item => item.external_line_id).filter(Boolean)
+      });
     } catch (err) {
       console.warn('API requestRefund warning:', err.message);
     }
